@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="noor_emerald">#FF0B3D2E</color>
+    <color name="noor_emerald_dark">#FF06231B</color>
+    <color name="noor_gold">#FFC9A227</color>
+    <color name="noor_cream">#FFFBF6EC</color>
+    <color name="noor_night_blue">#FF0A1A2F</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+</resources>
