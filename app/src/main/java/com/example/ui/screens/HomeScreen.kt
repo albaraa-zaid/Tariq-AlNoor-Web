@@ -142,14 +142,12 @@ fun HomeScreen(
         state.audio.surahNumber == verseOfDay.surahNumber &&
         state.audio.ayahNumber == verseOfDay.ayahNumber
 
-    val (nextPrayer, countdown) = remember(state.prefs.prayerLat, state.prefs.prayerLng) {
-        PrayerTimeCalculator.getNextPrayer(state.prefs.prayerLat, state.prefs.prayerLng)
-    }
-    val todayPrayers = remember(state.prefs.prayerLat, state.prefs.prayerLng) {
-        PrayerTimeCalculator.calculateToday(state.prefs.prayerLat, state.prefs.prayerLng)
-    }
-    val fajrTime = todayPrayers.firstOrNull { it.name == "Fajr" }?.time24 ?: "--:--"
-    val maghribTime = todayPrayers.firstOrNull { it.name == "Maghrib" }?.time24 ?: "--:--"
+    val schedule = state.prayerSchedule
+    val validPrayer = schedule != null && schedule.isValid && schedule.nextPrayer != null
+    val nextPrayer = schedule?.nextPrayer
+    val countdown = schedule?.nextCountdown.orEmpty()
+    val fajrTime = schedule?.entries?.firstOrNull { it.name == "Fajr" }?.time12 ?: ""
+    val maghribTime = schedule?.entries?.firstOrNull { it.name == "Maghrib" }?.time12 ?: ""
 
     val bgBrush = if (isClassicDarkHome) {
         Brush.verticalGradient(listOf(NoorEmeraldDark, NoorEmeraldDeep))
@@ -414,11 +412,17 @@ fun HomeScreen(
                                         .border(1.5.dp, NoorGold, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
+                                    val avatarInitial = if (state.prefs.userName.startsWith("ط") || state.prefs.userName.contains("Tariq", ignoreCase = true)) {
+                                        "ط"
+                                    } else {
+                                        state.prefs.userName.take(1).uppercase()
+                                    }
                                     Text(
-                                        text = state.prefs.userName.take(1).uppercase(),
+                                        text = avatarInitial,
+                                        fontFamily = AmiriFontFamily,
                                         color = NoorGoldBright,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 18.sp
+                                        fontSize = 22.sp
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -435,10 +439,13 @@ fun HomeScreen(
                                     ) {
                                         Text(
                                             text = state.prefs.userName,
-                                            fontFamily = DisplaySerifFontFamily,
+                                            fontFamily = AmiriFontFamily,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 21.sp,
-                                            color = Color.White
+                                            fontSize = 18.sp,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
                                         PremiumGoldBadge()
                                     }
@@ -647,66 +654,68 @@ fun HomeScreen(
                             }
                         }
 
-                        Surface(
-                            modifier = Modifier
-                                .weight(0.9f)
-                                .clickable(onClick = onOpenPrayerPicker)
-                                .testTag("next_prayer_card"),
-                            shape = RoundedCornerShape(20.dp),
-                            color = NoorEmerald,
-                            shadowElevation = 3.dp
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                        if (validPrayer && nextPrayer != null) {
+                            Surface(
+                                modifier = Modifier
+                                    .weight(0.9f)
+                                    .clickable(onClick = onOpenPrayerPicker)
+                                    .testTag("next_prayer_card"),
+                                shape = RoundedCornerShape(20.dp),
+                                color = NoorEmerald,
+                                shadowElevation = 3.dp
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "NEXT PRAYER",
+                                            fontFamily = SansFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 9.5.sp,
+                                            color = NoorGoldBright
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Outlined.NightsStay,
+                                            contentDescription = null,
+                                            tint = NoorGoldBright.copy(alpha = 0.85f),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "NEXT PRAYER",
-                                        fontFamily = SansFontFamily,
+                                        text = nextPrayer.name,
+                                        fontFamily = DisplaySerifFontFamily,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 9.5.sp,
+                                        fontSize = 19.sp,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = nextPrayer.time12,
+                                        fontFamily = SansFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 15.sp,
                                         color = NoorGoldBright
                                     )
-                                    Icon(
-                                        imageVector = Icons.Outlined.NightsStay,
-                                        contentDescription = null,
-                                        tint = NoorGoldBright.copy(alpha = 0.85f),
-                                        modifier = Modifier.size(15.dp)
+                                    Text(
+                                        text = "$countdown • ${schedule?.cityLabel ?: state.prefs.prayerCity}",
+                                        fontFamily = SansFontFamily,
+                                        fontSize = 10.sp,
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = "Fajr $fajrTime • Maghrib $maghribTime",
+                                        fontFamily = SansFontFamily,
+                                        fontSize = 9.sp,
+                                        color = Color.White.copy(alpha = 0.7f),
+                                        maxLines = 1
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = nextPrayer.name,
-                                    fontFamily = DisplaySerifFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 19.sp,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = nextPrayer.time12,
-                                    fontFamily = SansFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                    color = NoorGoldBright
-                                )
-                                Text(
-                                    text = "$countdown • ${state.prefs.prayerCity}",
-                                    fontFamily = SansFontFamily,
-                                    fontSize = 10.sp,
-                                    color = Color.White.copy(alpha = 0.78f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "Fajr $fajrTime • Maghrib $maghribTime",
-                                    fontFamily = SansFontFamily,
-                                    fontSize = 9.5.sp,
-                                    color = Color.White.copy(alpha = 0.7f),
-                                    maxLines = 1
-                                )
                             }
                         }
                     }
@@ -756,12 +765,17 @@ private fun ClassicHomeHeader(
                     .border(2.dp, NoorGold, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
+                val avatarInitial = if (userName.startsWith("ط") || userName.contains("Tariq", ignoreCase = true)) {
+                    "ط"
+                } else {
+                    userName.take(1).uppercase()
+                }
                 Text(
-                    text = userName.take(1).uppercase(),
+                    text = avatarInitial,
                     color = NoorGoldBright,
-                    fontFamily = DisplaySerifFontFamily,
+                    fontFamily = AmiriFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp
+                    fontSize = 23.sp
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -778,18 +792,23 @@ private fun ClassicHomeHeader(
                 ) {
                     Text(
                         text = userName,
-                        fontFamily = DisplaySerifFontFamily,
+                        fontFamily = AmiriFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        color = Color.White
+                        fontSize = 18.sp,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     PremiumGoldBadge()
                 }
                 Text(
-                    text = "Noor Al-Qur'an • Keep going, your light grows.",
+                    text = "طريق النور - Tariq AlNoor • Keep going, your light grows.",
                     fontFamily = SansFontFamily,
-                    fontSize = 11.sp,
-                    color = NoorGoldLight.copy(alpha = 0.85f)
+                    fontSize = 10.5.sp,
+                    color = NoorGoldLight.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             IconButton(

@@ -1,4 +1,4 @@
-# Noor Al-Qur'an — Tariq AlNoor
+# طريق النور - Tariq AlNoor
 
 A luxury, privacy-first, offline-capable Android Quran app built with **Kotlin** and **Jetpack Compose (Material 3)**.
 

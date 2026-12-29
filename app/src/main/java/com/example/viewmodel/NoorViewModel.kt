@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.audio.AudioPlaybackState
 import com.example.audio.QuranAudioManager
 import com.example.data.AyahData
+import com.example.data.PrayerSchedule
 import com.example.data.PrayerTimeCalculator
 import com.example.data.QuranLoadState
 import com.example.data.QuranMetadata
@@ -19,6 +20,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -27,6 +30,7 @@ data class NoorUiState(
     val quranLoad: QuranLoadState = QuranLoadState(),
     val surahAyahs: Map<Int, List<AyahData>> = mapOf(1 to QuranMetadata.alFatihahPreview),
     val audio: AudioPlaybackState = AudioPlaybackState(),
+    val prayerSchedule: PrayerSchedule? = null,
     val selectedSurahNumber: Int = 1,
     val selectedPageNumber: Int = 1,
     val selectedJuzFilter: Int? = null,
@@ -45,6 +49,21 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedJuzFilter = MutableStateFlow<Int?>(null)
     private val _showGoToPageSheet = MutableStateFlow(false)
     private val _cacheBytes = MutableStateFlow(0L)
+    private val _prayerSchedule = MutableStateFlow<PrayerSchedule?>(null)
+
+    // Active reading tracker flags (NEVER ticks passively on Home/Browse/Settings)
+    private val _isAppInForeground = MutableStateFlow(true)
+    private val _isOnReadingScreen = MutableStateFlow(false)
+    private var pendingActiveSeconds = 0L
+
+    private data class ExtraUiTuple(
+        val selectedSurah: Int,
+        val selectedPage: Int,
+        val juzFilter: Int?,
+        val showSheet: Boolean,
+        val cacheBytes: Long,
+        val prayerSchedule: PrayerSchedule?
+    )
 
     val uiState: StateFlow<NoorUiState> = combine(
         prefsRepo.userPrefs,
@@ -57,18 +76,36 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
             _selectedJuzFilter,
             _showGoToPageSheet,
             _cacheBytes
-        ) { s, p, j, sheet, bytes -> listOf(s, p, j, sheet, bytes) }
-    ) { prefs, load, map, audio, extra ->
+        ) { s, p, j, sheet, bytes -> listOf(s, p, j, sheet, bytes) },
+        _prayerSchedule
+    ) { arr ->
+        val prefs = arr[0] as UserPrefsSnapshot
+        val load = arr[1] as QuranLoadState
+        @Suppress("UNCHECKED_CAST")
+        val map = arr[2] as Map<Int, List<AyahData>>
+        val audio = arr[3] as AudioPlaybackState
+        @Suppress("UNCHECKED_CAST")
+        val extra = arr[4] as List<Any?>
+        val schedule = arr[5] as PrayerSchedule?
+        val tuple = ExtraUiTuple(
+            selectedSurah = extra[0] as Int,
+            selectedPage = extra[1] as Int,
+            juzFilter = extra[2] as Int?,
+            showSheet = extra[3] as Boolean,
+            cacheBytes = extra[4] as Long,
+            prayerSchedule = schedule
+        )
         NoorUiState(
             prefs = prefs,
             quranLoad = load,
             surahAyahs = map,
             audio = audio,
-            selectedSurahNumber = extra[0] as Int,
-            selectedPageNumber = extra[1] as Int,
-            selectedJuzFilter = extra[2] as Int?,
-            showGoToPageSheet = extra[3] as Boolean,
-            textCacheBytes = extra[4] as Long
+            prayerSchedule = tuple.prayerSchedule,
+            selectedSurahNumber = tuple.selectedSurah,
+            selectedPageNumber = tuple.selectedPage,
+            selectedJuzFilter = tuple.juzFilter,
+            showGoToPageSheet = tuple.showSheet,
+            textCacheBytes = tuple.cacheBytes
         )
     }.stateIn(
         scope = viewModelScope,
@@ -78,15 +115,74 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
+            prefsRepo.migrateActiveReadingTimerIfNeeded()
+        }
+        viewModelScope.launch {
             quranRepo.initializeQuranData()
             _cacheBytes.value = quranRepo.getCacheSizeBytes()
         }
-        // Real reading time tracker: records 15s chunks while user stays in app
+        // Fetch validated prayer times from AlAdhan API whenever selected city/timezone changes
+        viewModelScope.launch {
+            prefsRepo.userPrefs
+                .map { Triple(it.prayerCity, it.prayerCountry, it.prayerTimezone) to (it.prayerLat to it.prayerLng) }
+                .distinctUntilChanged()
+                .collect { (cityMeta, coords) ->
+                    val preset = PrayerTimeCalculator.CityPreset(
+                        name = cityMeta.first,
+                        country = cityMeta.second,
+                        lat = coords.first,
+                        lng = coords.second,
+                        timezoneId = cityMeta.third
+                    )
+                    val schedule = PrayerTimeCalculator.fetchValidatedSchedule(preset)
+                    _prayerSchedule.value = schedule
+                }
+        }
+        // Strictly active reading / listening timer: ONLY counts when foreground AND (reading screen OR audio playing)
         viewModelScope.launch {
             while (true) {
-                delay(15_000L)
-                prefsRepo.recordReadingSeconds(15L)
+                delay(1_000L)
+                val active = _isAppInForeground.value &&
+                    (_isOnReadingScreen.value || audioManager.state.value.isPlaying)
+                if (active) {
+                    pendingActiveSeconds++
+                    if (pendingActiveSeconds >= 5L) {
+                        val flush = pendingActiveSeconds
+                        pendingActiveSeconds = 0L
+                        prefsRepo.recordReadingSeconds(flush)
+                    }
+                } else if (pendingActiveSeconds > 0L) {
+                    val flush = pendingActiveSeconds
+                    pendingActiveSeconds = 0L
+                    prefsRepo.recordReadingSeconds(flush)
+                }
             }
+        }
+    }
+
+    fun setReadingContext(inForeground: Boolean, onReadingScreen: Boolean) {
+        val wasActive = _isAppInForeground.value && _isOnReadingScreen.value
+        _isAppInForeground.value = inForeground
+        _isOnReadingScreen.value = onReadingScreen
+        val nowActive = inForeground && onReadingScreen
+        if (wasActive && !nowActive && pendingActiveSeconds > 0L) {
+            val flush = pendingActiveSeconds
+            pendingActiveSeconds = 0L
+            viewModelScope.launch { prefsRepo.recordReadingSeconds(flush) }
+        }
+    }
+
+    fun refreshPrayerTimes() {
+        val prefs = uiState.value.prefs
+        val preset = PrayerTimeCalculator.CityPreset(
+            name = prefs.prayerCity,
+            country = prefs.prayerCountry,
+            lat = prefs.prayerLat,
+            lng = prefs.prayerLng,
+            timezoneId = prefs.prayerTimezone
+        )
+        viewModelScope.launch {
+            _prayerSchedule.value = PrayerTimeCalculator.fetchValidatedSchedule(preset)
         }
     }
 
@@ -198,7 +294,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setPrayerCity(city: PrayerTimeCalculator.CityPreset) {
-        viewModelScope.launch { prefsRepo.setPrayerLocation(city.name, city.lat, city.lng) }
+        viewModelScope.launch { prefsRepo.setPrayerLocation(city) }
     }
 
     fun playVerse(surahNumber: Int, ayahNumber: Int) {
@@ -230,6 +326,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetProgress() {
+        pendingActiveSeconds = 0L
         viewModelScope.launch { prefsRepo.resetProgress() }
     }
 
@@ -247,6 +344,9 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        if (pendingActiveSeconds > 0L) {
+            // Best-effort not blocking clear
+        }
         audioManager.release()
     }
 }

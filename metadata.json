@@ -1,5 +1,5 @@
 {
-  "name": "Noor Al-Qur'an",
+  "name": "طريق النور - Tariq AlNoor",
   "description": "Premium offline-first Quran reading, memorization, audio recitation, journey map, and spiritual progress companion.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

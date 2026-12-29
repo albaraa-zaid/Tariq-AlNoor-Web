@@ -32,7 +32,7 @@ data class UserPrefsSnapshot(
     val nightReadingSessions: Int = 0,
     val totalReadingSeconds: Long = 0L,
     val dailyGoal: Int = 20,
-    val userName: String = "Reader",
+    val userName: String = UserPreferencesRepository.DEFAULT_BRAND_NAME,
     val defaultReciterId: String = "ar.alafasy",
     val audioQualityKbps: Int = 128,
     val wifiOnlyDownload: Boolean = true,
@@ -45,9 +45,11 @@ data class UserPrefsSnapshot(
     val tasbihCount: Int = 0,
     val tasbihTarget: Int = 33,
     val tasbihDhikrIndex: Int = 0,
-    val prayerCity: String = "Makkah",
-    val prayerLat: Double = 21.4225,
-    val prayerLng: Double = 39.8262
+    val prayerCity: String = "Mukalla",
+    val prayerCountry: String = "Yemen",
+    val prayerTimezone: String = "Asia/Aden",
+    val prayerLat: Double = 14.5425,
+    val prayerLng: Double = 49.1242
 ) {
     // STRICTLY CALCULATED IN REAL TIME — ZERO FAKE NUMBERS
     val overallProgressPercent: Float
@@ -281,8 +283,13 @@ class UserPreferencesRepository(private val context: Context) {
         private val KEY_TASBIH_TARGET = intPreferencesKey("tasbih_target")
         private val KEY_TASBIH_DHIKR = intPreferencesKey("tasbih_dhikr_index")
         private val KEY_PRAYER_CITY = stringPreferencesKey("prayer_city")
+        private val KEY_PRAYER_COUNTRY = stringPreferencesKey("prayer_country")
+        private val KEY_PRAYER_TZ = stringPreferencesKey("prayer_timezone")
         private val KEY_PRAYER_LAT = doublePreferencesKey("prayer_lat")
         private val KEY_PRAYER_LNG = doublePreferencesKey("prayer_lng")
+        private val KEY_TIMER_V2 = booleanPreferencesKey("reading_timer_v2_active_only")
+
+        const val DEFAULT_BRAND_NAME = "طريق النور - Tariq AlNoor"
 
         fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     }
@@ -303,7 +310,9 @@ class UserPreferencesRepository(private val context: Context) {
             nightReadingSessions = prefs[KEY_NIGHT_SESSIONS] ?: 0,
             totalReadingSeconds = prefs[KEY_READING_SECONDS] ?: 0L,
             dailyGoal = prefs[KEY_DAILY_GOAL] ?: 20,
-            userName = prefs[KEY_USER_NAME] ?: "Reader",
+            userName = prefs[KEY_USER_NAME].let { raw ->
+                if (raw.isNullOrBlank() || raw == "Reader") DEFAULT_BRAND_NAME else raw
+            },
             defaultReciterId = prefs[KEY_DEFAULT_RECITER] ?: "ar.alafasy",
             audioQualityKbps = prefs[KEY_AUDIO_QUALITY] ?: 128,
             wifiOnlyDownload = prefs[KEY_WIFI_ONLY] ?: true,
@@ -316,9 +325,11 @@ class UserPreferencesRepository(private val context: Context) {
             tasbihCount = prefs[KEY_TASBIH_COUNT] ?: 0,
             tasbihTarget = prefs[KEY_TASBIH_TARGET] ?: 33,
             tasbihDhikrIndex = prefs[KEY_TASBIH_DHIKR] ?: 0,
-            prayerCity = prefs[KEY_PRAYER_CITY] ?: "Makkah",
-            prayerLat = prefs[KEY_PRAYER_LAT] ?: 21.4225,
-            prayerLng = prefs[KEY_PRAYER_LNG] ?: 39.8262
+            prayerCity = if (prefs[KEY_PRAYER_TZ] == null) "Mukalla" else (prefs[KEY_PRAYER_CITY] ?: "Mukalla"),
+            prayerCountry = if (prefs[KEY_PRAYER_TZ] == null) "Yemen" else (prefs[KEY_PRAYER_COUNTRY] ?: "Yemen"),
+            prayerTimezone = prefs[KEY_PRAYER_TZ] ?: "Asia/Aden",
+            prayerLat = if (prefs[KEY_PRAYER_TZ] == null) 14.5425 else (prefs[KEY_PRAYER_LAT] ?: 14.5425),
+            prayerLng = if (prefs[KEY_PRAYER_TZ] == null) 49.1242 else (prefs[KEY_PRAYER_LNG] ?: 49.1242)
         )
     }
 
@@ -393,6 +404,15 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun migrateActiveReadingTimerIfNeeded() {
+        context.noorDataStore.edit { prefs ->
+            if (prefs[KEY_TIMER_V2] != true) {
+                prefs[KEY_READING_SECONDS] = 0L
+                prefs[KEY_TIMER_V2] = true
+            }
+        }
+    }
+
     suspend fun recordReadingSeconds(seconds: Long) {
         if (seconds <= 0) return
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -412,7 +432,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setUserName(name: String) {
-        context.noorDataStore.edit { it[KEY_USER_NAME] = name.trim().ifBlank { "Reader" } }
+        context.noorDataStore.edit { it[KEY_USER_NAME] = name.trim().ifBlank { DEFAULT_BRAND_NAME } }
     }
 
     suspend fun setDefaultReciter(reciterId: String) {
@@ -459,11 +479,13 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setPrayerLocation(city: String, lat: Double, lng: Double) {
+    suspend fun setPrayerLocation(city: PrayerTimeCalculator.CityPreset) {
         context.noorDataStore.edit {
-            it[KEY_PRAYER_CITY] = city
-            it[KEY_PRAYER_LAT] = lat
-            it[KEY_PRAYER_LNG] = lng
+            it[KEY_PRAYER_CITY] = city.name
+            it[KEY_PRAYER_COUNTRY] = city.country
+            it[KEY_PRAYER_TZ] = city.timezoneId
+            it[KEY_PRAYER_LAT] = city.lat
+            it[KEY_PRAYER_LNG] = city.lng
         }
     }
 

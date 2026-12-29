@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.PrayerTimeCalculator
@@ -165,11 +166,17 @@ fun ProgressScreen(
                                     .border(1.5.dp, NoorGoldBright, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
+                                val avatarInitial = if (prefs.userName.startsWith("ط") || prefs.userName.contains("Tariq", ignoreCase = true)) {
+                                    "ط"
+                                } else {
+                                    prefs.userName.take(1).uppercase()
+                                }
                                 Text(
-                                    text = prefs.userName.take(1).uppercase(),
+                                    text = avatarInitial,
+                                    fontFamily = if (avatarInitial == "ط") AmiriFontFamily else SansFontFamily,
                                     color = NoorGoldBright,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp
+                                    fontSize = if (avatarInitial == "ط") 22.sp else 18.sp
                                 )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
@@ -182,10 +189,12 @@ fun ProgressScreen(
                                 )
                                 Text(
                                     text = prefs.userName,
-                                    fontFamily = DisplaySerifFontFamily,
+                                    fontFamily = if (prefs.userName.contains("ط")) AmiriFontFamily else DisplaySerifFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 19.sp,
-                                    color = Color.White
+                                    fontSize = 17.sp,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             IconButton(onClick = onOpenSettings) {

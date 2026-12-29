@@ -23,6 +23,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -84,6 +89,32 @@ private fun NoorAlQuranApp(
     var showNameDialog by remember { mutableStateOf(false) }
     var showDailyGoalDialog by remember { mutableStateOf(false) }
     var showPrayerCityDialog by remember { mutableStateOf(false) }
+    var isAppInForeground by remember { mutableStateOf(true) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isAppInForeground = true
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP -> isAppInForeground = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.setReadingContext(inForeground = false, onReadingScreen = false)
+        }
+    }
+
+    val isOnReadingScreen = currentRoute == "reader" || currentRoute == "reading_mode"
+    LaunchedEffect(isAppInForeground, isOnReadingScreen) {
+        viewModel.setReadingContext(
+            inForeground = isAppInForeground,
+            onReadingScreen = isOnReadingScreen
+        )
+    }
 
     val darkTheme = state.prefs.appearanceMode == "DARK"
     val showBottomBar = currentRoute in setOf(
@@ -336,8 +367,8 @@ private fun NoorAlQuranApp(
                                     onShareApp = {
                                         viewModel.shareText(
                                             context,
-                                            "Noor Al-Qur'an — Tariq AlNoor",
-                                            "Explore Noor Al-Qur'an: offline Uthmani Quran reading, real memorization tracking, and 18 world-renowned reciters."
+                                            "طريق النور - Tariq AlNoor",
+                                            "Explore طريق النور - Tariq AlNoor: offline Uthmani Quran reading, real memorization tracking, and 18 world-renowned reciters."
                                         )
                                     }
                                 )
@@ -460,7 +491,7 @@ private fun NoorAlQuranApp(
                                         .padding(vertical = 12.dp, horizontal = 4.dp)
                                 ) {
                                     Text(
-                                        text = city.name,
+                                        text = city.displayLabel,
                                         fontWeight = if (city.name == state.prefs.prayerCity) FontWeight.Bold else FontWeight.Normal,
                                         color = if (city.name == state.prefs.prayerCity) NoorEmerald else androidx.compose.ui.graphics.Color.Unspecified
                                     )

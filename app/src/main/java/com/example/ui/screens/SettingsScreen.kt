@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -202,7 +203,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Noor Al-Qur'an Premium Banner Card
+            // طريق النور - Tariq AlNoor Premium Banner Card
             item {
                 Surface(
                     modifier = Modifier
@@ -237,11 +238,14 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = "Noor Al-Qur'an",
-                                        fontFamily = DisplaySerifFontFamily,
+                                        text = "طريق النور - Tariq AlNoor",
+                                        fontFamily = AmiriFontFamily,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 19.sp,
-                                        color = NoorEmerald
+                                        fontSize = 16.sp,
+                                        color = NoorEmerald,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                     PremiumGoldBadge()
                                 }
@@ -250,10 +254,12 @@ fun SettingsScreen(
                                     modifier = Modifier.clickable(onClick = onEditName)
                                 ) {
                                     Text(
-                                        text = "Reader: ${prefs.userName}",
-                                        fontFamily = SansFontFamily,
+                                        text = prefs.userName,
+                                        fontFamily = if (prefs.userName.contains("ط")) AmiriFontFamily else SansFontFamily,
                                         fontSize = 12.sp,
-                                        color = NoorTextMuted
+                                        color = NoorTextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Icon(
@@ -592,7 +598,7 @@ fun SettingsScreen(
                     SettingsRowClickable(
                         icon = Icons.AutoMirrored.Rounded.HelpOutline,
                         title = "Help & About",
-                        subtitle = "Noor Al-Qur'an • Version 1.0",
+                        subtitle = "طريق النور - Tariq AlNoor • Version 1.0",
                         trailingText = "",
                         onClick = { showHelpDialog = true }
                     )
@@ -617,7 +623,7 @@ fun SettingsScreen(
     if (showHelpDialog) {
         AlertDialog(
             onDismissRequest = { showHelpDialog = false },
-            title = { Text("About Noor Al-Qur'an", fontFamily = DisplaySerifFontFamily, fontWeight = FontWeight.Bold) },
+            title = { Text("About طريق النور - Tariq AlNoor", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold) },
             text = {
                 Text("Tariq AlNoor edition.\n• Uthmani script cached offline from TariqAlNoor repository\n• Audio streaming from Islamic Network CDN with 18 reciters\n• Zero fake progress metrics — all counts reflect real user actions.")
             },
